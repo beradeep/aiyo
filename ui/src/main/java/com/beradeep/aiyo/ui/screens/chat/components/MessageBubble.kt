@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
@@ -26,54 +32,65 @@ import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.highlightedCodeFence
+import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.State
+import com.mikepenz.markdown.model.rememberStreamingMarkdownState
+
+@Immutable
+sealed interface MessageBubble {
+    @Immutable
+    data class Fixed(
+        val content: String,
+        val isUser: Boolean,
+        val markdownState: State,
+        val fontSize: Int
+    ) : MessageBubble
+
+    @Immutable
+    data class Streaming(
+        val content: String,
+        val fontSize: Int
+    ) : MessageBubble
+}
 
 @Composable
-fun MessageBubble(content: String, isUser: Boolean, markdownState: State, fontSize: Int) {
+fun MessageBubble(bubble: MessageBubble) {
+    when (bubble) {
+        is MessageBubble.Fixed -> FixedMessageBubble(bubble)
+        is MessageBubble.Streaming -> StreamingMessageBubble(bubble)
+    }
+}
+
+@Composable
+private fun FixedMessageBubble(bubble: MessageBubble.Fixed) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+        horizontalAlignment = if (bubble.isUser) Alignment.End else Alignment.Start
     ) {
-        val textStyle = LocalTypography.current.body1.withFontSize(fontSize)
+        val textStyle = LocalTypography.current.body1.withFontSize(bubble.fontSize)
         val modifier =
-            if (isUser) {
+            if (bubble.isUser) {
                 Modifier.fillMaxWidth(0.9f)
             } else {
                 Modifier.fillMaxWidth()
             }
-        if (isUser) {
+        if (bubble.isUser) {
             Card(modifier, shape = MessageBubbleDefaults.UserBubbleShape) {
                 Box(Modifier.padding(12.dp)) {
-                    Text(text = content, style = textStyle)
+                    Text(text = bubble.content, style = textStyle)
                 }
             }
         } else {
             Box(modifier.padding(12.dp)) {
                 Markdown(
-                    markdownState,
+                    bubble.markdownState,
                     markdownColor(),
-                    markdownTypography(
-                        h1 = LocalTypography.current.h1.withFontSize(fontSize + 8),
-                        h2 = LocalTypography.current.h2.withFontSize(fontSize + 6),
-                        h3 = LocalTypography.current.h3.withFontSize(fontSize + 4),
-                        h4 = LocalTypography.current.h4.withFontSize(fontSize + 2),
-                        h5 = textStyle,
-                        h6 = textStyle,
-                        text = textStyle,
-                        code = textStyle.copy(fontFamily = FontFamily.Monospace),
-                        inlineCode = textStyle.copy(fontFamily = FontFamily.Monospace),
-                        quote = textStyle,
-                        paragraph = textStyle,
-                        ordered = textStyle,
-                        bullet = textStyle,
-                        list = textStyle,
-                        table = textStyle
-                    ),
+                    markdownTypographyFor(bubble.fontSize),
                     components = customMarkDownComponents(),
-                    loading = { Text(text = content, style = textStyle) },
+                    loading = { Text(text = bubble.content, style = textStyle) },
                     error = {
                         Text(
-                            text = "Parse error: ${(markdownState as? State.Error)?.result}",
+                            text = "Parse error: ${(bubble.markdownState as? State.Error)?.result}",
                             style = textStyle
                         )
                     }
@@ -81,6 +98,59 @@ fun MessageBubble(content: String, isUser: Boolean, markdownState: State, fontSi
             }
         }
     }
+}
+
+@Composable
+private fun StreamingMessageBubble(bubble: MessageBubble.Streaming) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.Start
+    ) {
+        Box(Modifier.fillMaxWidth().padding(12.dp)) {
+            val streamingState = rememberStreamingMarkdownState()
+            var appendedLength by remember { mutableIntStateOf(0) }
+
+            // The bubble's presence in the list is the stream's lifecycle; content only
+            // grows, so every change appends just the new delta. A freshly composed
+            // bubble (rotation, scroll-away and back) re-appends the full content once.
+            LaunchedEffect(bubble.content) {
+                if (bubble.content.length > appendedLength) {
+                    streamingState.append(bubble.content.substring(appendedLength))
+                    appendedLength = bubble.content.length
+                }
+            }
+
+            Markdown(
+                streamingState,
+                markdownColor(),
+                markdownTypographyFor(bubble.fontSize),
+                components = customMarkDownComponents()
+            )
+        }
+    }
+}
+
+@Composable
+private fun markdownTypographyFor(fontSize: Int): MarkdownTypography {
+    val typography = LocalTypography.current
+    val textStyle = typography.body1.withFontSize(fontSize)
+    return markdownTypography(
+        h1 = typography.h1.withFontSize(fontSize + 8),
+        h2 = typography.h2.withFontSize(fontSize + 6),
+        h3 = typography.h3.withFontSize(fontSize + 4),
+        h4 = typography.h4.withFontSize(fontSize + 2),
+        h5 = textStyle,
+        h6 = textStyle,
+        text = textStyle,
+        code = textStyle.copy(fontFamily = FontFamily.Monospace),
+        inlineCode = textStyle.copy(fontFamily = FontFamily.Monospace),
+        quote = textStyle,
+        paragraph = textStyle,
+        ordered = textStyle,
+        bullet = textStyle,
+        list = textStyle,
+        table = textStyle
+    )
 }
 
 private fun customMarkDownComponents() =

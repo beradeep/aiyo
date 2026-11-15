@@ -15,9 +15,11 @@ import com.beradeep.aiyo.domain.repository.ApiKeyRepository
 import com.beradeep.aiyo.domain.repository.ChatRepository
 import com.beradeep.aiyo.domain.repository.ModelRepository
 import com.beradeep.aiyo.domain.repository.SettingRepository
+import com.mikepenz.markdown.model.parseMarkdown
 import com.mikepenz.markdown.model.parseMarkdownFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -216,12 +219,24 @@ open class ChatViewModel(
                     val response = StringBuilder("")
                     chunkFlow
                         .onCompletion {
-                            _uiState.update { it.copy(streamingResponse = null) }
-                            val message =
-                                Message(UUID.randomUUID(), Role.Assistant, response.toString())
-                            messages.add(message.toUiMessage())
-                            saveMessage(message)
-                            preloadMarkdownForIndex(messages.lastIndex)
+                            val content = response.toString()
+                            if (content.isBlank()) {
+                                _uiState.update { it.copy(streamingResponse = null) }
+                                return@onCompletion
+                            }
+                            // Also runs when the request is stopped mid-stream: keep what
+                            // streamed so far instead of dropping it. The parsed message
+                            // replaces the streaming bubble within a single frame, and
+                            // NonCancellable ensures the partial response is persisted.
+                            val message = Message(UUID.randomUUID(), Role.Assistant, content)
+                            withContext(NonCancellable + Dispatchers.Default) {
+                                val markdownState = parseMarkdown(content)
+                                messages.add(
+                                    message.toUiMessage().copy(markdownState = markdownState)
+                                )
+                                _uiState.update { it.copy(streamingResponse = null) }
+                                saveMessage(message)
+                            }
                         }
                         .collect { chunk ->
                             response.append(chunk)
