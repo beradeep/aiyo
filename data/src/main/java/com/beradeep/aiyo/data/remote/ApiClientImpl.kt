@@ -20,6 +20,11 @@ class ApiClientImpl(private val apiKeyRepository: ApiKeyRepository) : DataApiCli
                 openAI =
                     OpenAI(
                         token = key,
+                        headers = mapOf(
+                            "HTTP-Referer" to "https://github.com/beradeep/aiyo",
+                            "X-OpenRouter-Title" to "Aiyo",
+                            "X-OpenRouter-Categories" to "general-chat,personal-agent"
+                        ),
                         host = OpenAIHost(DataApiClient.BASE_URL),
                         timeout = Timeout(connect = 30.seconds, socket = 120.seconds)
                     )
