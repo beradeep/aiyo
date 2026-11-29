@@ -29,6 +29,8 @@ sealed interface ChatUiEvent {
 
     data class OnDeleteConversation(val conversation: Conversation) : ChatUiEvent
 
+    data object OnDeleteAllHistory : ChatUiEvent
+
     data class OnReason(val reason: Reason) : ChatUiEvent
 
     data class OnConversationFilterSelected(val filter: ConversationFilter) : ChatUiEvent

@@ -123,7 +123,14 @@ class ChatRepositoryImpl(
 
     override suspend fun deleteConversation(id: java.util.UUID) {
         conversationDao.deleteConversation(id)
-        messageDao.deleteMessagesByConversation(id)
+    }
+
+    override suspend fun deleteAllConversations(except: List<java.util.UUID>) {
+        if (except.isEmpty()) {
+            conversationDao.deleteAllConversations()
+        } else {
+            conversationDao.deleteAllConversationsExcept(except)
+        }
     }
 
     override suspend fun getMessages(conversationId: java.util.UUID) =
@@ -135,9 +142,5 @@ class ChatRepositoryImpl(
 
     override suspend fun insertMessages(messages: List<Message>, conversationId: java.util.UUID) {
         messageDao.insertMessages(messages.map { it.toEntity(conversationId) })
-    }
-
-    override suspend fun deleteMessages(conversationId: java.util.UUID) {
-        messageDao.deleteMessagesByConversation(conversationId)
     }
 }

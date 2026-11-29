@@ -107,6 +107,8 @@ open class ChatViewModel(
                 deleteConversation(chatUiEvent.conversation)
             }
 
+            ChatUiEvent.OnDeleteAllHistory -> viewModelScope.launch { deleteAllHistory() }
+
             is ChatUiEvent.OnUpdateConversation -> viewModelScope.launch {
                 updateConversation(chatUiEvent.conversation)
             }
@@ -115,18 +117,22 @@ open class ChatViewModel(
                 it.copy(conversationFilter = chatUiEvent.filter)
             }
 
-            ChatUiEvent.OnStopRequest -> viewModelScope.launch { stopRequest() }
+            ChatUiEvent.OnStopRequest -> viewModelScope.launch {
+                stopRequest(
+                    Message(UUID.randomUUID(), Role.System, "_Request interrupted by user._")
+                )
+            }
         }
     }
 
-    private suspend fun stopRequest() {
+    private suspend fun stopRequest(withMessage: Message? = null) {
         responseJob?.cancelAndJoin()
         responseJob = null
-        val message = Message(UUID.randomUUID(), Role.System, "_Request interrupted by user._")
+        _uiState.update { it.copy(isLoadingResponse = false, streamingResponse = null) }
+        val message = withMessage ?: return
         messages.add(message.toUiMessage())
         saveMessage(message)
         preloadMarkdownForIndex(messages.lastIndex)
-        _uiState.update { it.copy(isLoadingResponse = false, streamingResponse = null) }
     }
 
     private suspend fun updateConversation(conversation: Conversation) {
@@ -360,9 +366,18 @@ open class ChatViewModel(
     }
 
     private suspend fun deleteConversation(conversation: Conversation) {
-        chatRepository.deleteMessages(conversation.id)
+        if (_uiState.value.selectedConversation?.id == conversation.id) {
+            stopRequest()
+            cancelExistingPreloadJobs()
+            messages.clear()
+            _uiState.update { it.copy(selectedConversation = null, selectedModel = defaultModel) }
+        }
         chatRepository.deleteConversation(conversation.id)
-        messages.clear()
+    }
+
+    private suspend fun deleteAllHistory() {
+        val except = _uiState.value.selectedConversation?.let { listOf(it.id) } ?: emptyList()
+        chatRepository.deleteAllConversations(except)
     }
 
     private fun parseMarkdownForIndex(index: Int): Job? {

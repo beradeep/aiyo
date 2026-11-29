@@ -23,4 +23,10 @@ interface ConversationDao {
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteConversation(id: UUID)
+
+    @Query("DELETE FROM conversations WHERE id NOT IN (:except)")
+    suspend fun deleteAllConversationsExcept(except: List<UUID>)
+
+    @Query("DELETE FROM conversations")
+    suspend fun deleteAllConversations()
 }
