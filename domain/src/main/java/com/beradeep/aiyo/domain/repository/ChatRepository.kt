@@ -36,11 +36,11 @@ interface ChatRepository {
 
     suspend fun deleteConversation(id: java.util.UUID)
 
+    suspend fun deleteAllConversations(except: List<java.util.UUID> = emptyList())
+
     suspend fun getMessages(conversationId: java.util.UUID): List<Message>
 
     suspend fun insertMessage(message: Message, conversationId: java.util.UUID)
 
     suspend fun insertMessages(messages: List<Message>, conversationId: java.util.UUID)
-
-    suspend fun deleteMessages(conversationId: java.util.UUID)
 }

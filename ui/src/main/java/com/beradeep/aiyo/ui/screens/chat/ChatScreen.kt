@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
@@ -79,6 +80,7 @@ import com.beradeep.aiyo.ui.screens.chat.components.ApiKeyDialog
 import com.beradeep.aiyo.ui.screens.chat.components.ChatInputTextField
 import com.beradeep.aiyo.ui.screens.chat.components.ChatOptions
 import com.beradeep.aiyo.ui.screens.chat.components.ConversationList
+import com.beradeep.aiyo.ui.screens.chat.components.DeleteAllHistoryDialog
 import com.beradeep.aiyo.ui.screens.chat.components.DeleteConversationDialog
 import com.beradeep.aiyo.ui.screens.chat.components.DotsTyping
 import com.beradeep.aiyo.ui.screens.chat.components.MessageBubble
@@ -107,6 +109,7 @@ private fun ChatScreen(
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
+    var showDeleteAllHistoryDialog by remember { mutableStateOf(false) }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -119,24 +122,37 @@ private fun ChatScreen(
                 Column(
                     Modifier.systemBarsPadding()
                 ) {
-                    Button(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                            .clip(CircleShape),
-                        onClick = {
-                            onUiEvent(ChatUiEvent.OnNewChat)
-                            coroutineScope.launch { drawerState.close() }
-                        },
-                        variant = ButtonVariant.PrimaryElevated
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
+                        Button(
+                            modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(16.dp)
+                                .clip(CircleShape),
+                            onClick = {
+                                onUiEvent(ChatUiEvent.OnNewChat)
+                                coroutineScope.launch { drawerState.close() }
+                            },
+                            variant = ButtonVariant.PrimaryElevated
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Chat)
-                            Spacer(Modifier.width(12.dp))
-                            Text(text = "New Chat")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Chat)
+                                Spacer(Modifier.width(12.dp))
+                                Text(text = "New Chat")
+                            }
+                        }
+
+                        IconButton(
+                            modifier = Modifier.padding(end = 16.dp),
+                            onClick = { showDeleteAllHistoryDialog = true },
+                            variant = IconButtonVariant.DestructiveGhost
+                        ) {
+                            Icon(Icons.Rounded.DeleteSweep)
                         }
                     }
 
@@ -157,8 +173,7 @@ private fun ChatScreen(
                     HorizontalDivider(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        color = AiyoTheme.colors.disabled
+                            .padding(top = 8.dp)
                     )
 
                     Column(
@@ -442,6 +457,17 @@ private fun ChatScreen(
                     showDeleteConversationDialog = false
                 },
                 onDismiss = { showDeleteConversationDialog = false }
+            )
+        }
+
+        if (showDeleteAllHistoryDialog) {
+            DeleteAllHistoryDialog(
+                onDelete = {
+                    onUiEvent(ChatUiEvent.OnDeleteAllHistory)
+                    showDeleteAllHistoryDialog = false
+                    coroutineScope.launch { drawerState.close() }
+                },
+                onDismiss = { showDeleteAllHistoryDialog = false }
             )
         }
     }

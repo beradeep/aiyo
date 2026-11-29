@@ -353,11 +353,6 @@ private fun ModelSelectionSetting(
                     text = "Default Model",
                     style = LocalTypography.current.body1
                 )
-                Text(
-                    text = "Requires app restart to apply change.",
-                    color = AiyoTheme.colors.textSecondary,
-                    style = AiyoTheme.typography.body3
-                )
             }
             ModelSelectorChip(selectedModel, onShowModelSheet)
         }
