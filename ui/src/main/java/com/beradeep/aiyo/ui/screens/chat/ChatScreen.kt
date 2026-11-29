@@ -85,7 +85,6 @@ import com.beradeep.aiyo.ui.screens.chat.components.MessageBubble
 import com.beradeep.aiyo.ui.screens.chat.components.ModelSelectorChip
 import com.beradeep.aiyo.ui.screens.chat.components.RenameConversationDialog
 import com.beradeep.aiyo.ui.screens.components.ModelSelectionSheet
-import com.mikepenz.markdown.model.State
 import kotlinx.coroutines.launch
 
 @Composable
@@ -319,15 +318,17 @@ private fun ChatScreen(
                                         }
                                 ) {
                                     MessageBubble(
-                                        content = msg.content.toString(),
-                                        isUser = msg.isUser,
-                                        markdownState = msg.markdownState,
-                                        fontSize =
-                                        if (msg.isUser) {
-                                            uiState.requestFontSize
-                                        } else {
-                                            uiState.responseFontSize
-                                        }
+                                        bubble = MessageBubble.Fixed(
+                                            content = msg.content.toString(),
+                                            isUser = msg.isUser,
+                                            markdownState = msg.markdownState,
+                                            fontSize =
+                                            if (msg.isUser) {
+                                                uiState.requestFontSize
+                                            } else {
+                                                uiState.responseFontSize
+                                            }
+                                        )
                                     )
                                 }
                             }
@@ -342,10 +343,10 @@ private fun ChatScreen(
                             item {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 MessageBubble(
-                                    content = content,
-                                    isUser = false,
-                                    markdownState = State.Loading(),
-                                    fontSize = uiState.responseFontSize
+                                    bubble = MessageBubble.Streaming(
+                                        content = content,
+                                        fontSize = uiState.responseFontSize
+                                    )
                                 )
                             }
                         }
