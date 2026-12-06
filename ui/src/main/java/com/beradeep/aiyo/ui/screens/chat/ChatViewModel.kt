@@ -17,6 +17,7 @@ import com.beradeep.aiyo.domain.repository.ModelRepository
 import com.beradeep.aiyo.domain.repository.SettingRepository
 import com.mikepenz.markdown.model.parseMarkdown
 import com.mikepenz.markdown.model.parseMarkdownFlow
+import com.posthog.PostHog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -51,6 +52,7 @@ open class ChatViewModel(
     private val messagesFlow = snapshotFlow { messages.toList() }
 
     private var defaultModel = Model.defaultModel
+    private val postHogLog = PostHog.logger
 
     val uiState =
         combine(
@@ -95,12 +97,21 @@ open class ChatViewModel(
             }
 
             is ChatUiEvent.OnNewChat -> newChat()
-            ChatUiEvent.OnWebSearchTapped -> _uiState.update {
-                it.copy(isWebSearchEnabled = !it.isWebSearchEnabled)
+            ChatUiEvent.OnWebSearchTapped -> {
+                val isEnabled = !_uiState.value.isWebSearchEnabled
+                _uiState.update { it.copy(isWebSearchEnabled = isEnabled) }
+                PostHog.capture(
+                    event = "chat_web_search_toggled",
+                    properties = mapOf("is_enabled" to isEnabled)
+                )
             }
 
-            is ChatUiEvent.OnReason -> _uiState.update {
-                it.copy(reasoningEffort = chatUiEvent.reason)
+            is ChatUiEvent.OnReason -> {
+                _uiState.update { it.copy(reasoningEffort = chatUiEvent.reason) }
+                PostHog.capture(
+                    event = "chat_reasoning_effort_selected",
+                    properties = mapOf("reasoning_effort" to chatUiEvent.reason.toString())
+                )
             }
 
             is ChatUiEvent.OnDeleteConversation -> viewModelScope.launch {
@@ -117,10 +128,13 @@ open class ChatViewModel(
                 it.copy(conversationFilter = chatUiEvent.filter)
             }
 
-            ChatUiEvent.OnStopRequest -> viewModelScope.launch {
-                stopRequest(
-                    Message(UUID.randomUUID(), Role.System, "_Request interrupted by user._")
-                )
+            ChatUiEvent.OnStopRequest -> {
+                PostHog.capture("chat_request_cancelled")
+                viewModelScope.launch {
+                    stopRequest(
+                        Message(UUID.randomUUID(), Role.System, "_Request interrupted by user._")
+                    )
+                }
             }
         }
     }
@@ -182,6 +196,9 @@ open class ChatViewModel(
         apiKeyRepository.setApiKey(key)
         apiClient.load()
         loadApiKey()
+        if (key.isNotBlank()) {
+            PostHog.capture("api_key_configured")
+        }
     }
 
     private suspend fun sendMessage() {
@@ -197,6 +214,13 @@ open class ChatViewModel(
         messages.add(message.toUiMessage())
         _uiState.update { it.copy(isLoadingResponse = true) }
         saveMessage(message)
+        PostHog.capture(
+            event = "chat_message_sent",
+            properties = mapOf(
+                "model_id" to uiState.value.selectedModel.id,
+                "web_search_enabled" to uiState.value.isWebSearchEnabled
+            )
+        )
 
         val apiKey = uiState.value.apiKey
         if (apiKey.isNullOrBlank()) {
@@ -242,6 +266,17 @@ open class ChatViewModel(
                                 )
                                 _uiState.update { it.copy(streamingResponse = null) }
                                 saveMessage(message)
+                                PostHog.capture(
+                                    event = "chat_response_completed",
+                                    properties = mapOf("model_id" to model.id)
+                                )
+                                postHogLog.info(
+                                    "chat response persisted",
+                                    mapOf(
+                                        "model_id" to model.id,
+                                        "response_length" to content.length
+                                    )
+                                )
                             }
                         }
                         .collect { chunk ->
@@ -256,6 +291,10 @@ open class ChatViewModel(
                             }
                         }
                 }.onFailure { error ->
+                    postHogLog.warn(
+                        "chat completion failed",
+                        mapOf("model_id" to model.id)
+                    )
                     val content = "_${error.message ?: "_Oops. An unknown error occurred."}_"
                     val message = Message(UUID.randomUUID(), Role.System, content)
                     messages.add(message.toUiMessage())
@@ -331,6 +370,10 @@ open class ChatViewModel(
         uiState.value.selectedConversation?.let {
             updateConversation(it.copy(selectedModel = model))
         }
+        PostHog.capture(
+            event = "chat_model_selected",
+            properties = mapOf("model_id" to model.id)
+        )
     }
 
     private fun newChat() {
@@ -345,6 +388,10 @@ open class ChatViewModel(
         val conversation =
             chatRepository.createConversation(title = title, model = uiState.value.selectedModel)
         selectConversation(conversation)
+        PostHog.capture(
+            event = "chat_conversation_created",
+            properties = mapOf("model_id" to conversation.selectedModel.id)
+        )
     }
 
     private suspend fun selectConversation(conversation: Conversation) {
@@ -373,11 +420,13 @@ open class ChatViewModel(
             _uiState.update { it.copy(selectedConversation = null, selectedModel = defaultModel) }
         }
         chatRepository.deleteConversation(conversation.id)
+        PostHog.capture("chat_conversation_deleted")
     }
 
     private suspend fun deleteAllHistory() {
         val except = _uiState.value.selectedConversation?.let { listOf(it.id) } ?: emptyList()
         chatRepository.deleteAllConversations(except)
+        PostHog.capture("chat_history_cleared")
     }
 
     private fun parseMarkdownForIndex(index: Int): Job? {
