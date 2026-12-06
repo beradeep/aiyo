@@ -8,6 +8,7 @@ import com.beradeep.aiyo.domain.model.ThemeType
 import com.beradeep.aiyo.domain.repository.ApiKeyRepository
 import com.beradeep.aiyo.domain.repository.ModelRepository
 import com.beradeep.aiyo.domain.repository.SettingRepository
+import com.posthog.PostHog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,6 +89,10 @@ open class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.setThemeType(themeType)
             _uiState.update { it.copy(themeType = themeType) }
+            PostHog.capture(
+                event = "settings_theme_changed",
+                properties = mapOf("theme_type" to themeType.toString())
+            )
         }
     }
 
@@ -95,6 +100,10 @@ open class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.setRequestFontSize(fontSize)
             _uiState.update { it.copy(requestFontSize = settingsRepository.getRequestFontSize()) }
+            PostHog.capture(
+                event = "settings_font_size_changed",
+                properties = mapOf("font_target" to "request", "font_size" to fontSize)
+            )
         }
     }
 
@@ -102,6 +111,10 @@ open class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.setResponseFontSize(fontSize)
             _uiState.update { it.copy(responseFontSize = settingsRepository.getResponseFontSize()) }
+            PostHog.capture(
+                event = "settings_font_size_changed",
+                properties = mapOf("font_target" to "response", "font_size" to fontSize)
+            )
         }
     }
 
@@ -109,6 +122,9 @@ open class SettingsViewModel(
         apiKeyRepository.setApiKey(key)
         apiClient.load()
         loadApiKey()
+        if (key.isNotBlank()) {
+            PostHog.capture("api_key_configured")
+        }
     }
 
     private fun fetchModels() {
